@@ -1,0 +1,4 @@
+# Keep shell scripts and build files LF on every platform (including Windows checkouts).
+* text=auto eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
