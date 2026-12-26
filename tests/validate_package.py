@@ -1,4 +1,5 @@
 from pathlib import Path
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,9 @@ with tempfile.TemporaryDirectory() as directory:
  dylib = Path(directory) / relative
  assert dylib.is_file(), 'Wrong installation prefix or missing binary'
  assert (Path(directory) / plist).is_file(), 'Missing MobileSubstrate filter plist'
- assert 'com.apple.UIKit' in (Path(directory) / plist).read_text(encoding='utf-8')
+ # Theos may convert the filter plist to binary format during staging.
+ filter_data = plistlib.loads((Path(directory) / plist).read_bytes())
+ assert filter_data == {'Filter': {'Bundles': ['com.apple.UIKit']}}, 'Unexpected MobileSubstrate filter'
  archs = set(subprocess.check_output(['lipo', '-archs', str(dylib)], text=True).split())
  required = {'arm64'} if variant == 'rootful-legacy' else {'arm64', 'arm64e'}
  assert archs == required, (archs, required)
