@@ -19,7 +19,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
           node tests/test_glyphs.js
   build:
     needs: test
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -91,7 +91,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: [test, build]
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
     permissions:
       contents: write
