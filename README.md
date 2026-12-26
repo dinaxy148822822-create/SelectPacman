@@ -42,7 +42,7 @@
 
 ## Совместимость и установка
 
-Готовые `.deb` собраны GitHub Actions (workflow «Build DEB» на `macos-26`, сборка от 27 декабря 2026) и приложены к релизу [v1.1.0](https://github.com/dinaxy148822822-create/SelectPacman/releases/tag/v1.1.0):
+Готовые `.deb` собраны GitHub Actions (workflow «Build DEB» на `macos-15-intel` с Xcode-тулчейном, сборка от 27 декабря 2026) и приложены к релизу [v1.1.0](https://github.com/dinaxy148822822-create/SelectPacman/releases/tag/v1.1.0):
 
 | Вариант | Пакет | iOS | Архитектуры |
 |---|---|---|---|
@@ -69,7 +69,7 @@ export THEOS="$HOME/theos"
 bash scripts/build.sh rootless        # или rootful, rootful-legacy
 ```
 
-Скрипт копирует `packaging/<variant>.control` в `control`, запускает `make clean package` с нужным `PACKAGE_VARIANT`. Workflow `.github/workflows/build.yml` в одном job на `macos-26` последовательно собирает все три варианта, проверяет пакеты (`tests/validate_package.py`) и создаёт релиз.
+Скрипт копирует `packaging/<variant>.control` в `control`, запускает `make clean package` с нужным `PACKAGE_VARIANT`. Workflow `.github/workflows/build.yml` в одном job на `macos-15-intel` последовательно собирает все три варианта, проверяет пакеты (`tests/validate_package.py`) и создаёт релиз.
 
 ## Тесты
 
@@ -119,7 +119,7 @@ tests/                    переносимые и CI-тесты
 В окружении, где готовился код, не было готовой сборки Theos с `ldid`/`dpkg`, поэтому полный цикл `make package` локально не запускался. Однако:
 
 - **Проверено локально:** переносимая логика (`test_game.c`), синтез звука (`test_sound.c`), палитра (`test_intro_colors.c`), JS-выбор слов (`test_selection.js`), пиксельные глифы (`test_glyphs.js`), проверки исходников и метаданных (`test_intro_source.py`, `test_variants.py`). Все эти тесты проходят и в CI.
-- **Проверено в CI:** workflow «Build DEB» успешно собрал все три `.deb` на `macos-26` с Xcode-тулчейном (современный arm64e ABI), проверил архитектуры через `lipo`, версию, путь установки и `SelectPacman.plist` (Theos сохраняет его в бинарном формате). Пакеты опубликованы в релизе `v1.1.0`, включены в Sileo-источник sayadev; опубликованные индексы и байты `.deb` сверены с SHA-256 по HTTP.
+- **Проверено в CI:** workflow «Build DEB» успешно собрал все три `.deb` на `macos-15-intel` с Xcode-тулчейном (современный arm64e ABI), проверил архитектуры через `lipo`, версию, путь установки и `SelectPacman.plist` (Theos сохраняет его в бинарном формате). Пакеты опубликованы в релизе `v1.1.0`, включены в Sileo-источник sayadev; опубликованные индексы и байты `.deb` сверены с SHA-256 по HTTP.
 - **Не проверено:** поведение на реальном устройстве — оверлей и хуки в конкретных приложениях, ощущения от нового управления и плавности, воспроизведение звука через `SystemSoundID` на iOS 12–16, а также совместимость с конкретными джейлбрейками и версиями инжектора.
 
 Известные ограничения, унаследованные от подхода SelectBlocks: игра запускается только из полей `UITextView`, `UITextField` и `WKWebView` (не из произвольных экранов), не запускается в SpringBoard и «Настройках», не работает в защищённых полях ввода, не открывается повторно раньше чем через 2 секунды после закрытия. Это не полноценная эмуляция аркадного автомата, а компактная оригинальная вариация жанра.
