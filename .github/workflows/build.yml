@@ -49,10 +49,6 @@ jobs:
     needs: test
     runs-on: macos-26
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [rootless, rootful, rootful-legacy]
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
@@ -69,24 +65,26 @@ jobs:
           mkdir -p "$HOME/theos/sdks"
           cp -R "$RUNNER_TEMP/theos-sdks/"*.sdk "$HOME/theos/sdks/"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-      - name: Build package variant
-        env:
-          VARIANT: ${{ matrix.variant }}
-        run: bash scripts/build.sh "$VARIANT"
-      - name: Validate and name package
-        env:
-          VARIANT: ${{ matrix.variant }}
+      # Build all three variants on one runner: one Theos install, and no matrix
+      # job can be lost to a separate macOS runner queue timeout.
+      - name: Build all package variants
         run: |
-          VERSION="$(awk '/^Version:/{print $2; exit}' control)"
+          set -euo pipefail
           mkdir -p dist
-          for DEB in packages/*.deb; do
-            python3 tests/validate_package.py "$VARIANT" "$DEB"
-            cp "$DEB" "dist/SelectPacman_${VERSION}_${VARIANT}.deb"
+          for VARIANT in rootless rootful rootful-legacy; do
+            rm -rf packages .theos
+            bash scripts/build.sh "$VARIANT"
+            VERSION="$(awk '/^Version:/{print $2; exit}' control)"
+            for DEB in packages/*.deb; do
+              python3 tests/validate_package.py "$VARIANT" "$DEB"
+              cp "$DEB" "dist/SelectPacman_${VERSION}_${VARIANT}.deb"
+            done
+            test -f "dist/SelectPacman_${VERSION}_${VARIANT}.deb"
           done
-          test -f "dist/SelectPacman_${VERSION}_${VARIANT}.deb"
+          test "$(find dist -name '*.deb' | wc -l | tr -d ' ')" = 3
       - uses: actions/upload-artifact@v4
         with:
-          name: SelectPacman-${{ matrix.variant }}
+          name: SelectPacman-packages
           path: dist/*.deb
           if-no-files-found: error
   release:
@@ -99,9 +97,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: SelectPacman-*
+          name: SelectPacman-packages
           path: dist
-          merge-multiple: true
       - name: Publish all three packages
         env:
           GH_TOKEN: ${{ github.token }}

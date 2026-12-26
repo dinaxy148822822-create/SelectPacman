@@ -69,7 +69,7 @@ export THEOS="$HOME/theos"
 bash scripts/build.sh rootless        # или rootful, rootful-legacy
 ```
 
-Скрипт копирует `packaging/<variant>.control` в `control`, запускает `make clean package` с нужным `PACKAGE_VARIANT`. Workflow `.github/workflows/build.yml` делает это в матрице из трёх вариантов, проверяет пакеты (`tests/validate_package.py`) и создаёт релиз.
+Скрипт копирует `packaging/<variant>.control` в `control`, запускает `make clean package` с нужным `PACKAGE_VARIANT`. Workflow `.github/workflows/build.yml` в одном job на `macos-26` последовательно собирает все три варианта, проверяет пакеты (`tests/validate_package.py`) и создаёт релиз.
 
 ## Тесты
 
