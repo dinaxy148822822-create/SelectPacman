@@ -1,6 +1,6 @@
 Package: local.selectpacman
 Name: SelectPacman
-Version: 1.0.0
+Version: 1.1.0
 Architecture: iphoneos-arm64
 Description: Maze-chase arcade game with chiptune effects and multilingual selection triggers. rootless iOS 15+; arm64 and modern arm64e.
 Maintainer: Local Build

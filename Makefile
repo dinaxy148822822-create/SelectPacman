@@ -19,6 +19,6 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = SelectPacman
 SelectPacman_FILES = Tweak.xm
 SelectPacman_CFLAGS = -fobjc-arc
-SelectPacman_FRAMEWORKS = UIKit Foundation WebKit AudioToolbox
+SelectPacman_FRAMEWORKS = UIKit Foundation WebKit AudioToolbox QuartzCore
 
 include $(THEOS_MAKE_PATH)/tweak.mk

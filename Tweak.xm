@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 #import "Game.h"
@@ -74,11 +75,20 @@ static void RetroPanel(CGRect rect) {
  [[UIColor colorWithRed:.78 green:.84 blue:.96 alpha:1] setFill];UIRectFill(CGRectInset(rect,1,1));
  [[UIColor colorWithRed:.055 green:.075 blue:.14 alpha:1] setFill];UIRectFill(CGRectInset(rect,3,3));
 }
-@interface SPHud : UIView
+@interface SPHud : UIView {
+ int _shownScore,_shownBest,_shownLevel,_shownLives;BOOL _hasShown;
+}
 @property(nonatomic,assign) Game *game;
 @property(nonatomic,assign) int best;
+- (void)updateBest:(int)best;
 @end
 @implementation SPHud
+// Redraw only when a displayed value changes, not on every animation frame.
+- (void)updateBest:(int)best {
+ self.best=best;Game *g=self.game;if(!g)return;
+ if(_hasShown&&_shownScore==g->score&&_shownBest==best&&_shownLevel==g->level&&_shownLives==g->lives)return;
+ _hasShown=YES;_shownScore=g->score;_shownBest=best;_shownLevel=g->level;_shownLives=g->lives;[self setNeedsDisplay];
+}
 - (void)drawRect:(CGRect)rect {
  if(!self.game)return;RetroPanel(self.bounds);
  NSArray *titles=@[@"SCORE",@"BEST",@"LEVEL",@"LIVES"];
@@ -87,10 +97,11 @@ static void RetroPanel(CGRect rect) {
  for(int i=0;i<4;i++){
   CGFloat x=round(6+i*colW)+2;
   NSString *title=titles[i];CGFloat ts=MIN(2.0,(colW-8)/MAX(1.0,(title.length*6-1.0)));ts=ts>=1.0?floor(ts*2)/2:1.0;
-  PixelText(title,CGPointMake(x,11),ts,[UIColor colorWithRed:.62 green:.76 blue:1 alpha:1]);
+  PixelText(title,CGPointMake(x,8),ts,[UIColor colorWithRed:.62 green:.76 blue:1 alpha:1]);
   NSString *value=values[i];CGFloat vs=MIN(2.0,(colW-8)/MAX(1.0,(value.length*6-1.0)));vs=vs>=1.0?floor(vs*2)/2:1.0;
-  PixelText(value,CGPointMake(x,34),vs,UIColor.whiteColor);
+  PixelText(value,CGPointMake(x,28),vs,UIColor.whiteColor);
  }
+ (void)rect;
 }
 @end
 static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,CGFloat s,double anim,double fright) {
@@ -141,31 +152,51 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
  }
  CGContextRestoreGState(c);
 }
-@interface SPBoard : UIView
+@interface SPBoard : UIView {
+ UIImage *_mazeImage;
+ CGSize _mazeImageSize;
+}
 @property(nonatomic,assign) Game *game;
 @end
+static void SPBoardGeom(CGSize size,CGFloat *sOut,CGFloat *oxOut,CGFloat *oyOut) {
+ CGFloat s=floor(MIN((size.width-4)/SP_GW,(size.height-4)/SP_GH)*2)/2;
+ if(s<2)s=2;
+ *sOut=s;*oxOut=round((size.width-s*SP_GW)/2);*oyOut=round((size.height-s*SP_GH)/2);
+}
 @implementation SPBoard
+// Walls, house, door and bevelled field never change: render them once per size.
+- (UIImage *)mazeImageForSize:(CGSize)size {
+ CGFloat s,ox,oy;SPBoardGeom(size,&s,&ox,&oy);
+ UIGraphicsImageRendererFormat *format=[UIGraphicsImageRendererFormat defaultFormat];format.opaque=NO;
+ UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+ return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context){
+  CGContextRef c=context.CGContext;
+  CGRect field=CGRectMake(ox-2,oy-2,s*SP_GW+4,s*SP_GH+4);
+  RetroPanel(field);
+  [[UIColor colorWithRed:.028 green:.035 blue:.085 alpha:1] setFill];UIRectFill(CGRectInset(field,2,2));
+  for(int y=0;y<SP_GH;y++)for(int x=0;x<SP_GW;x++){
+   char tile=spMaze[y][x];
+   if(tile=='#'){
+    CGRect w=CGRectMake(ox+x*s+.5,oy+y*s+.5,s-1,s-1);
+    [[UIColor colorWithRed:.07 green:.14 blue:.42 alpha:1] setFill];UIRectFill(w);
+    [[UIColor colorWithRed:.24 green:.48 blue:1 alpha:.95] setStroke];CGContextSetLineWidth(c,MAX(1.0,s*.07));
+    CGContextStrokeRect(c,CGRectInset(w,1.2,1.2));
+   } else if(tile=='-'){
+    [[UIColor colorWithRed:1 green:.62 blue:.85 alpha:.9] setFill];UIRectFill(CGRectMake(ox+x*s+s*.04,oy+y*s+s*.38,s*.92,s*.18));
+   } else if(tile=='H'){
+    [[UIColor colorWithRed:.22 green:.10 blue:.28 alpha:.55] setFill];UIRectFill(CGRectMake(ox+x*s+s*.22,oy+y*s+s*.22,s*.56,s*.56));
+   }
+  }
+ }];
+}
 - (void)drawRect:(CGRect)rect {
  Game *g=self.game;if(!g)return;
+ CGSize size=self.bounds.size;if(size.width<4||size.height<4)return;
  CGContextRef c=UIGraphicsGetCurrentContext();
- CGFloat s=floor(MIN((self.bounds.size.width-4)/SP_GW,(self.bounds.size.height-4)/SP_GH)*2)/2;
- if(s<2)s=2;
- CGFloat ox=round((self.bounds.size.width-s*SP_GW)/2),oy=round((self.bounds.size.height-s*SP_GH)/2);
- CGRect field=CGRectMake(ox-2,oy-2,s*SP_GW+4,s*SP_GH+4);
- RetroPanel(field);
- [[UIColor colorWithRed:.028 green:.035 blue:.085 alpha:1] setFill];UIRectFill(CGRectInset(field,2,2));
+ if(!_mazeImage||!CGSizeEqualToSize(_mazeImageSize,size)){_mazeImage=[self mazeImageForSize:size];_mazeImageSize=size;}
+ [_mazeImage drawInRect:self.bounds];
+ CGFloat s,ox,oy;SPBoardGeom(size,&s,&ox,&oy);
  for(int y=0;y<SP_GH;y++)for(int x=0;x<SP_GW;x++){
-  char tile=spMaze[y][x];
-  if(tile=='#'){
-   CGRect w=CGRectMake(ox+x*s+.5,oy+y*s+.5,s-1,s-1);
-   [[UIColor colorWithRed:.07 green:.14 blue:.42 alpha:1] setFill];UIRectFill(w);
-   [[UIColor colorWithRed:.24 green:.48 blue:1 alpha:.95] setStroke];CGContextSetLineWidth(c,MAX(1.0,s*.07));
-   CGContextStrokeRect(c,CGRectInset(w,1.2,1.2));
-  } else if(tile=='-'){
-   [[UIColor colorWithRed:1 green:.62 blue:.85 alpha:.9] setFill];UIRectFill(CGRectMake(ox+x*s+s*.04,oy+y*s+s*.38,s*.92,s*.18));
-  } else if(tile=='H'){
-   [[UIColor colorWithRed:.22 green:.10 blue:.28 alpha:.55] setFill];UIRectFill(CGRectMake(ox+x*s+s*.22,oy+y*s+s*.22,s*.56,s*.56));
-  }
   uint8_t pellet=g->pellets[y][x];
   if(pellet==1){
    CGFloat r=MAX(1.2,s*.11);
@@ -208,7 +239,36 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
  (void)rect;
 }
 @end
-// Custom, bevelled arcade buttons with original pixel captions.
+// Custom, bevelled arcade keys with original pixel captions and vector arrows.
+static CGRect SPDrawBevelKey(CGRect r,BOOL pressed,UIColor *base) {
+ CGFloat b=pressed?1.0:3.0,dy=pressed?2.0:0.0;
+ CGRect body=CGRectOffset(r,0,dy);
+ [base setFill];UIRectFill(body);
+ [[UIColor colorWithWhite:1 alpha:.36] setFill];
+ UIRectFill(CGRectMake(body.origin.x,body.origin.y,body.size.width,b));
+ UIRectFill(CGRectMake(body.origin.x,body.origin.y,b,body.size.height));
+ [[UIColor colorWithWhite:0 alpha:.55] setFill];
+ UIRectFill(CGRectMake(body.origin.x,CGRectGetMaxY(body)-b,body.size.width,b));
+ UIRectFill(CGRectMake(CGRectGetMaxX(body)-b,body.origin.y,b,body.size.height));
+ return body;
+}
+// A crisp chevron arrow drawn pointing up, then rotated for the other directions.
+static void SPDrawArrow(CGContextRef c,int dir,CGFloat cx,CGFloat cy,CGFloat w,CGFloat h) {
+ static const double angles[4]={0.0,-M_PI_2,M_PI,M_PI_2};
+ CGContextSaveGState(c);
+ CGContextTranslateCTM(c,cx,cy);
+ CGContextRotateCTM(c,angles[dir&3]);
+ CGMutablePathRef path=CGPathCreateMutable();
+ CGPathMoveToPoint(path,NULL,0,-h*.50);
+ CGPathAddLineToPoint(path,NULL,w*.50,h*.50);
+ CGPathAddLineToPoint(path,NULL,w*.17,h*.50);
+ CGPathAddLineToPoint(path,NULL,0,h*.17);
+ CGPathAddLineToPoint(path,NULL,-w*.17,h*.50);
+ CGPathAddLineToPoint(path,NULL,-w*.50,h*.50);
+ CGPathCloseSubpath(path);
+ [[UIColor whiteColor] setFill];CGContextAddPath(c,path);CGContextFillPath(c);CGPathRelease(path);
+ CGContextRestoreGState(c);
+}
 @interface SPControl : UIButton
 @property(nonatomic,copy) NSString *caption;
 @property(nonatomic,assign) BOOL utility;
@@ -219,31 +279,134 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
 @implementation SPControl
 - (void)activate {if(self.activation)self.activation();}
 - (void)setHighlighted:(BOOL)value {[super setHighlighted:value];[self setNeedsDisplay];}
+// Forgiving hit area: taps slightly outside the visual key still land on it.
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+ return CGRectContainsPoint(CGRectInset(self.bounds,-4,-6),point);
+}
 - (void)drawRect:(CGRect)r {
- CGFloat w=self.bounds.size.width,h=self.bounds.size.height;
  UIColor *base=self.prominent?[UIColor colorWithRed:.12 green:.28 blue:.64 alpha:1]:[UIColor colorWithRed:.14 green:.19 blue:.31 alpha:1];
- [base setFill];UIRectFill(self.bounds);CGFloat b=self.highlighted?1:3;
- [[UIColor colorWithWhite:1 alpha:.36] setFill];UIRectFill(CGRectMake(0,0,w,b));UIRectFill(CGRectMake(0,0,b,h));
- [[UIColor colorWithWhite:0 alpha:.55] setFill];UIRectFill(CGRectMake(0,h-b,w,b));UIRectFill(CGRectMake(w-b,0,b,h));
- CGFloat offset=self.highlighted?2:0;
+ CGRect body=SPDrawBevelKey(self.bounds,self.highlighted,base);
  NSString *caption=self.caption?:@"";
- CGFloat scale=MIN((self.utility?2.0:3.0),(w-10)/MAX(1.0,(caption.length*6-1.0)));
+ CGFloat scale=MIN((self.utility?2.0:3.0),(body.size.width-10)/MAX(1.0,(caption.length*6-1.0)));
  scale=scale>=1.0?floor(scale*2)/2:1.0;
  CGFloat textWidth=(caption.length*6-1)*scale;
- PixelText(caption,CGPointMake(round((w-textWidth)/2),round((h-7*scale)/2+offset)),scale,UIColor.whiteColor);
+ PixelText(caption,CGPointMake(round(CGRectGetMidX(body)-textWidth/2),round(CGRectGetMidY(body)-7*scale/2)),scale,UIColor.whiteColor);
  (void)r;
 }
 @end
-@interface SPGameController : UIViewController {
- Game _game; BOOL _paused; double _lastTick; int _best; BOOL _appeared; BOOL _closing; BOOL _entryRunning; BOOL _introColorsActive; double _introColorsStarted;
+// One-piece D-pad: every point resolves to the nearest arrow and sliding the
+// finger switches direction immediately without lifting. No gaps to miss.
+@interface SPDPad : UIView {
+ int _activeDirection;
+ int _lastDirection;
 }
-@property(nonatomic,strong) NSTimer *timer;
+@property(nonatomic,copy) void (^onDirection)(int dir);
+@property(nonatomic,assign,readonly) int activeDirection;
+- (void)cancelDirection;
+@end
+static void SPDPadLayout(CGRect bounds,CGRect keys[4],CGRect *hub) {
+ CGFloat gap=8.0;
+ CGFloat colW=(bounds.size.width-2*gap)/3.0,rowH=(bounds.size.height-2*gap)/3.0;
+ CGFloat ox=bounds.origin.x+round((bounds.size.width-(colW*3+2*gap))/2.0);
+ CGFloat oy=bounds.origin.y+round((bounds.size.height-(rowH*3+2*gap))/2.0);
+ keys[SP_DIR_UP]=CGRectMake(ox+colW+gap,oy,colW,rowH);
+ keys[SP_DIR_LEFT]=CGRectMake(ox,oy+rowH+gap,colW,rowH);
+ keys[SP_DIR_DOWN]=CGRectMake(ox+colW+gap,oy+2*(rowH+gap),colW,rowH);
+ keys[SP_DIR_RIGHT]=CGRectMake(ox+2*(colW+gap),oy+rowH+gap,colW,rowH);
+ if(hub)*hub=CGRectMake(ox+colW+gap,oy+rowH+gap,colW,rowH);
+}
+@implementation SPDPad
+@synthesize activeDirection=_activeDirection;
+- (instancetype)init {
+ if((self=[super init])){
+  self.backgroundColor=UIColor.clearColor;self.opaque=NO;self.multipleTouchEnabled=NO;self.exclusiveTouch=YES;self.contentMode=UIViewContentModeRedraw;
+  _activeDirection=-1;_lastDirection=SP_DIR_UP;
+  self.isAccessibilityElement=YES;self.accessibilityLabel=@"Крестовина управления";self.accessibilityHint=@"Коснитесь стрелки или проведите пальцем, не отпуская";
+  self.accessibilityTraits=UIAccessibilityTraitAllowsDirectInteraction;
+  self.accessibilityCustomActions=@[
+   [[UIAccessibilityCustomAction alloc] initWithName:@"Вверх" target:self selector:@selector(accessibilityUp)],
+   [[UIAccessibilityCustomAction alloc] initWithName:@"Влево" target:self selector:@selector(accessibilityLeft)],
+   [[UIAccessibilityCustomAction alloc] initWithName:@"Вниз" target:self selector:@selector(accessibilityDown)],
+   [[UIAccessibilityCustomAction alloc] initWithName:@"Вправо" target:self selector:@selector(accessibilityRight)]];
+ }
+ return self;
+}
+- (void)emit:(int)dir {
+ if(dir<0||dir>3||dir==_activeDirection)return;
+ _activeDirection=dir;_lastDirection=dir;[self setNeedsDisplay];
+ if(self.onDirection)self.onDirection(dir);
+}
+- (void)cancelDirection {if(_activeDirection!=-1){_activeDirection=-1;[self setNeedsDisplay];}}
+- (int)directionForPoint:(CGPoint)p {
+ if(self.bounds.size.width<=16.0||self.bounds.size.height<=16.0)return -1;
+ CGRect keys[4],hub;SPDPadLayout(self.bounds,keys,&hub);
+ if(CGRectContainsPoint(CGRectInset(hub,-2.0,-2.0),p))return -1;
+ int best=-1;CGFloat bestDistance=CGFLOAT_MAX;
+ for(int d=0;d<4;d++){
+  CGRect r=keys[d];
+  CGFloat dx=MAX(MAX(CGRectGetMinX(r)-p.x,p.x-CGRectGetMaxX(r)),0.0);
+  CGFloat dy=MAX(MAX(CGRectGetMinY(r)-p.y,p.y-CGRectGetMaxY(r)),0.0);
+  CGFloat dist=dx*dx+dy*dy;
+  if(dist<bestDistance){bestDistance=dist;best=d;}
+ }
+ return best;
+}
+- (void)trackTouch:(UITouch *)touch {
+ if(!touch)return;
+ int dir=[self directionForPoint:[touch locationInView:self]];
+ if(dir<0)[self cancelDirection];else [self emit:dir];
+}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self trackTouch:touches.anyObject];}
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self trackTouch:touches.anyObject];}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self cancelDirection];}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {[self cancelDirection];}
+- (BOOL)accessibilityFire:(int)dir {if(self.onDirection)self.onDirection(dir);return YES;}
+- (BOOL)accessibilityUp {return [self accessibilityFire:SP_DIR_UP];}
+- (BOOL)accessibilityLeft {return [self accessibilityFire:SP_DIR_LEFT];}
+- (BOOL)accessibilityDown {return [self accessibilityFire:SP_DIR_DOWN];}
+- (BOOL)accessibilityRight {return [self accessibilityFire:SP_DIR_RIGHT];}
+- (void)drawRect:(CGRect)rect {
+ CGContextRef c=UIGraphicsGetCurrentContext();if(!c)return;
+ CGRect keys[4],hub;SPDPadLayout(self.bounds,keys,&hub);
+ UIColor *base=[UIColor colorWithRed:.14 green:.19 blue:.31 alpha:1];
+ for(int d=0;d<4;d++){
+  BOOL pressed=(self.activeDirection==d);
+  CGRect body=SPDrawBevelKey(keys[d],pressed,pressed?[UIColor colorWithRed:.17 green:.34 blue:.70 alpha:1]:base);
+  CGFloat arrowW=MIN(body.size.width*.30,30.0),arrowH=MIN(body.size.height*.46,24.0);
+  SPDrawArrow(c,d,CGRectGetMidX(body),CGRectGetMidY(body)+.5,arrowW,arrowH);
+ }
+ (void)rect;
+ // Central hub: a dark rounded well with a small Pac-Man that turns with input.
+ CGRect well=CGRectInset(hub,12,8);
+ if(well.size.width>12&&well.size.height>12){
+  UIBezierPath *outline=[UIBezierPath bezierPathWithRoundedRect:well cornerRadius:MIN(well.size.width,well.size.height)*.28];
+  [[UIColor colorWithRed:.07 green:.10 blue:.19 alpha:1] setFill];[outline fill];
+  [[UIColor colorWithRed:.22 green:.32 blue:.54 alpha:.85] setStroke];outline.lineWidth=1.5;[outline stroke];
+  int facingDir=self.activeDirection>=0?self.activeDirection:_lastDirection;
+  static const double facing[4]={-M_PI_2,M_PI,M_PI_2,0};
+  CGFloat r=MIN(well.size.width,well.size.height)*.26;if(r<3)r=3;
+  CGFloat cx=CGRectGetMidX(well),cy=CGRectGetMidY(well);
+  double mouth=self.activeDirection>=0?.62:.32;
+  [[UIColor colorWithRed:1 green:.84 blue:.20 alpha:(self.activeDirection>=0?1.0:.62)] setFill];
+  CGMutablePathRef path=CGPathCreateMutable();
+  CGPathMoveToPoint(path,NULL,cx,cy);
+  CGPathAddArc(path,NULL,cx,cy,r,facing[facingDir]+mouth,facing[facingDir]+2*M_PI-mouth,0);
+  CGPathCloseSubpath(path);CGContextAddPath(c,path);CGContextFillPath(c);CGPathRelease(path);
+ }
+}
+@end
+@interface SPGameController : UIViewController {
+ Game _game; BOOL _paused; double _lastTick; double _accumulator; int _best; BOOL _appeared; BOOL _closing; BOOL _entryRunning; BOOL _introColorsActive; double _introColorsStarted;
+}
+@property(nonatomic,strong) CADisplayLink *link;
 @property(nonatomic,strong) SPAudio *audio;
 @property(nonatomic,strong) SPControl *soundButton;
 @property(nonatomic,strong) UIStackView *surface;
 @property(nonatomic,strong) UIButton *pauseButton;
 @property(nonatomic,strong) SPBoard *board;
 @property(nonatomic,strong) SPHud *stats;
+@property(nonatomic,strong) SPDPad *dpad;
+@property(nonatomic,strong) NSLayoutConstraint *dpadHeight;
 @property(nonatomic,strong) UILabel *logo;
 @property(nonatomic,strong) UILabel *introWord;
 @property(nonatomic,strong) UIFont *entryFont;
@@ -258,7 +421,7 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
 - (void)viewDidLoad {
  [super viewDidLoad]; __weak typeof(self) weakSelf=self; self.view.backgroundColor=[UIColor colorWithWhite:.075 alpha:1];
  self.audio=[SPAudio new];
- _lastTick=NSDate.timeIntervalSinceReferenceDate;
+ _lastTick=CACurrentMediaTime();
  NSUserDefaults *d=NSUserDefaults.standardUserDefaults;NSData *save=[d dataForKey:@"SelectPacman.state.v1"];
  BOOL valid=NO;
  if(save.length==sizeof(Game)){
@@ -268,11 +431,11 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
  if(!valid)gameNew(&_game,arc4random());
  _paused=valid&&_game.phase!=SP_PHASE_OVER;
  _best=(int)[d integerForKey:@"SelectPacman.best.v1"];if(_best<0)_best=0;
- UIScrollView *scroll=[[UIScrollView alloc]init];scroll.translatesAutoresizingMaskIntoConstraints=NO;scroll.delaysContentTouches=NO;scroll.showsVerticalScrollIndicator=NO;[self.view addSubview:scroll];
- UIStackView *root=[[UIStackView alloc]init];self.surface=root;root.axis=UILayoutConstraintAxisVertical;root.spacing=8;root.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;root.translatesAutoresizingMaskIntoConstraints=NO;[scroll addSubview:root];
+ UIScrollView *scroll=[[UIScrollView alloc]init];scroll.translatesAutoresizingMaskIntoConstraints=NO;scroll.delaysContentTouches=NO;scroll.canCancelContentTouches=NO;scroll.bounces=NO;scroll.alwaysBounceVertical=NO;scroll.alwaysBounceHorizontal=NO;scroll.showsVerticalScrollIndicator=NO;scroll.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;[self.view addSubview:scroll];
+ UIStackView *root=[[UIStackView alloc]init];self.surface=root;root.axis=UILayoutConstraintAxisVertical;root.spacing=6;root.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;root.translatesAutoresizingMaskIntoConstraints=NO;[scroll addSubview:root];
  UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
- [NSLayoutConstraint activateConstraints:@[[scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],[scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],[scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],[scroll.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],[root.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:16],[root.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-16],[root.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:8],[root.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-8],[root.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-32],[root.heightAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.heightAnchor constant:-16]]];
- NSLayoutConstraint *preferredHeight=[root.heightAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.heightAnchor constant:-16];preferredHeight.priority=750;preferredHeight.active=YES;
+ [NSLayoutConstraint activateConstraints:@[[scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],[scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],[scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],[scroll.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],[root.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:16],[root.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-16],[root.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:6],[root.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-6],[root.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-32],[root.heightAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.heightAnchor constant:-12]]];
+ NSLayoutConstraint *preferredHeight=[root.heightAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.heightAnchor constant:-12];preferredHeight.priority=750;preferredHeight.active=YES;
  UILabel *title=[[UILabel alloc]init];self.logo=title;UIFont *font=[UIFont systemFontOfSize:34 weight:UIFontWeightBlack];UIFontDescriptor *fd=[font.fontDescriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitItalic];if(fd)font=[UIFont fontWithDescriptor:fd size:34];
  NSString *heading=self.entryWord.length?[self.entryWord uppercaseString]:@"PAC-MAN";
  title.attributedText=[[NSAttributedString alloc]initWithString:heading attributes:@{NSFontAttributeName:font,NSKernAttributeName:@(-1.0),NSForegroundColorAttributeName:[UIColor colorWithRed:1 green:.84 blue:.20 alpha:1],NSStrokeColorAttributeName:[UIColor colorWithWhite:.98 alpha:1],NSStrokeWidthAttributeName:@(-2)}];title.accessibilityLabel=heading;title.textAlignment=NSTextAlignmentCenter;title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.5;
@@ -283,21 +446,27 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
  self.pauseButton=[self button:@"Пауза" caption:@"PAUSE" utility:YES prominent:YES action:^{[weakSelf pauseAction];}];
  NSArray *utilities=@[self.pauseButton,[self button:@"Новая игра" caption:@"RESET" utility:YES prominent:NO action:^{[weakSelf restartAction];}],[self button:@"Выйти" caption:@"EXIT" utility:YES prominent:NO action:^{[weakSelf closeGame];}]];
  UIStackView *toolbar=[[UIStackView alloc]initWithArrangedSubviews:utilities];toolbar.spacing=8;toolbar.distribution=UIStackViewDistributionFillEqually;[toolbar.heightAnchor constraintEqualToConstant:44].active=YES;[root addArrangedSubview:toolbar];
- self.stats=[[SPHud alloc]init];self.stats.game=&_game;[self.stats.heightAnchor constraintEqualToConstant:66].active=YES;[root addArrangedSubview:self.stats];
- self.board=[[SPBoard alloc]init];self.board.backgroundColor=UIColor.clearColor;self.board.game=&_game;self.board.userInteractionEnabled=YES;
- [self.board.heightAnchor constraintEqualToAnchor:self.board.widthAnchor multiplier:(CGFloat)SP_GH/(CGFloat)SP_GW].active=YES;[root addArrangedSubview:self.board];
- for(int dir=0;dir<4;dir++){
-  UISwipeGestureRecognizer *swipe=[[UISwipeGestureRecognizer alloc]initWithTarget:self action:@selector(swipe:)];
-  swipe.direction=dir==SP_DIR_UP?UISwipeGestureRecognizerDirectionUp:(dir==SP_DIR_DOWN?UISwipeGestureRecognizerDirectionDown:(dir==SP_DIR_LEFT?UISwipeGestureRecognizerDirectionLeft:UISwipeGestureRecognizerDirectionRight));
-  [self.board addGestureRecognizer:swipe];
- }
- self.status=[[UILabel alloc]init];self.status.font=[UIFont systemFontOfSize:14 weight:UIFontWeightMedium];self.status.textColor=[UIColor colorWithWhite:.78 alpha:1];self.status.textAlignment=NSTextAlignmentCenter;[self.status.heightAnchor constraintEqualToConstant:22].active=YES;[root addArrangedSubview:self.status];
- // D-pad: UP centered above LEFT, DOWN, RIGHT.
- NSArray *row1=@[[UIView new],[self directionButton:@"Вверх" caption:@"UP" dir:SP_DIR_UP],[UIView new]];
- NSArray *row2=@[[self directionButton:@"Влево" caption:@"LEFT" dir:SP_DIR_LEFT],[self directionButton:@"Вниз" caption:@"DOWN" dir:SP_DIR_DOWN],[self directionButton:@"Вправо" caption:@"RIGHT" dir:SP_DIR_RIGHT]];
- for(NSArray *buttons in @[row1,row2]){UIStackView *r=[[UIStackView alloc]initWithArrangedSubviews:buttons];r.spacing=8;r.distribution=UIStackViewDistributionFillEqually;[r.heightAnchor constraintEqualToConstant:56].active=YES;[root addArrangedSubview:r];}
+ self.stats=[[SPHud alloc]init];self.stats.game=&_game;[self.stats.heightAnchor constraintEqualToConstant:54].active=YES;[root addArrangedSubview:self.stats];
+ // The board is the only flexible row, so the whole game fits without scrolling.
+ self.board=[[SPBoard alloc]init];self.board.backgroundColor=UIColor.clearColor;self.board.game=&_game;self.board.userInteractionEnabled=YES;self.board.contentMode=UIViewContentModeRedraw;
+ [self.board setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisVertical];[self.board setContentCompressionResistancePriority:100 forAxis:UILayoutConstraintAxisVertical];
+ [self.board.heightAnchor constraintGreaterThanOrEqualToConstant:150].active=YES;[root addArrangedSubview:self.board];
+ UIPanGestureRecognizer *drag=[[UIPanGestureRecognizer alloc]initWithTarget:self action:@selector(dragOnBoard:)];
+ drag.minimumNumberOfTouches=1;drag.maximumNumberOfTouches=1;drag.cancelsTouchesInView=NO;drag.delaysTouchesBegan=NO;drag.delaysTouchesEnded=NO;
+ [self.board addGestureRecognizer:drag];[scroll.panGestureRecognizer requireGestureRecognizerToFail:drag];
+ self.status=[[UILabel alloc]init];self.status.font=[UIFont systemFontOfSize:14 weight:UIFontWeightMedium];self.status.textColor=[UIColor colorWithWhite:.78 alpha:1];self.status.textAlignment=NSTextAlignmentCenter;[self.status.heightAnchor constraintEqualToConstant:20].active=YES;self.status.adjustsFontSizeToFitWidth=YES;self.status.minimumScaleFactor=.85;self.status.lineBreakMode=NSLineBreakByTruncatingTail;[root addArrangedSubview:self.status];
+ // One-piece D-pad: 3x3 arrow layout, with a live Pac-Man hub facing input.
+ self.dpad=[[SPDPad alloc]init];self.dpad.onDirection=^(int dir){[weakSelf turn:dir];};
+ self.dpadHeight=[self.dpad.heightAnchor constraintEqualToConstant:156.0];self.dpadHeight.active=YES;[root addArrangedSubview:self.dpad];
  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(background:) name:UIApplicationWillResignActiveNotification object:nil];
- self.timer=[NSTimer timerWithTimeInterval:.05 repeats:YES block:^(NSTimer *t){[weakSelf tick];}];[NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];[self refresh];
+ self.link=[CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];self.link.preferredFramesPerSecond=60;[self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+ [self refresh];
+}
+- (void)viewDidLayoutSubviews {
+ [super viewDidLayoutSubviews];
+ // Keep the board as large as possible while giving the D-pad room for thumbs.
+ CGFloat h=self.view.bounds.size.height,target=h<600.0?126.0:(h<720.0?146.0:156.0);
+ if(fabs(self.dpadHeight.constant-target)>0.5)self.dpadHeight.constant=target;
 }
 - (NSAttributedString *)introText:(NSAttributedString *)base elapsed:(double)elapsed {
  if(!base.length)return base;
@@ -351,36 +520,50 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
  [UIView animateWithDuration:.20 delay:.42 options:0 animations:^{word.alpha=0;self.logo.alpha=1;} completion:nil];
 }
 - (UIButton *)button:(NSString *)name caption:(NSString *)caption utility:(BOOL)utility prominent:(BOOL)prominent action:(void(^)(void))action {
- SPControl *b=[SPControl buttonWithType:UIButtonTypeCustom];b.caption=caption;b.utility=utility;b.prominent=prominent;b.backgroundColor=UIColor.clearColor;b.accessibilityLabel=name;b.exclusiveTouch=YES;
- b.activation=action;[b addTarget:b action:@selector(activate) forControlEvents:UIControlEventTouchUpInside];return b;
-}
-- (UIButton *)directionButton:(NSString *)name caption:(NSString *)caption dir:(int)dir {
- SPControl *b=(SPControl *)[self button:name caption:caption utility:NO prominent:YES action:^{}];b.tag=dir;
- [b addTarget:self action:@selector(turnButton:) forControlEvents:UIControlEventTouchUpInside];return b;
+ SPControl *b=(SPControl *)[SPControl buttonWithType:UIButtonTypeCustom];b.caption=caption;b.utility=utility;b.prominent=prominent;b.backgroundColor=UIColor.clearColor;b.accessibilityLabel=name;b.exclusiveTouch=YES;
+ b.activation=action;[b addTarget:b action:@selector(activate) forControlEvents:UIControlEventTouchDown];return b;
 }
 - (void)toggleSound {
  self.audio.enabled=!self.audio.enabled;[NSUserDefaults.standardUserDefaults setBool:self.audio.enabled forKey:@"SelectPacman.sound.enabled.v1"];
  self.soundButton.caption=self.audio.enabled?@"SND":@"OFF";self.soundButton.prominent=self.audio.enabled;self.soundButton.accessibilityLabel=self.audio.enabled?@"Выключить звуки":@"Включить звуки";[self.soundButton setNeedsDisplay];
  if(self.audio.enabled)[self.audio play:SPFX_READY];
 }
-- (void)turn:(int)dir {if(_paused||_entryRunning||_game.phase==SP_PHASE_OVER)return;spPacTurn(&_game,dir);[self refresh];}
-- (void)turnButton:(UIButton *)b {[self turn:(int)b.tag];}
-- (void)swipe:(UISwipeGestureRecognizer *)g {
- int dir=SP_DIR_LEFT;
- if(g.direction==UISwipeGestureRecognizerDirectionUp)dir=SP_DIR_UP;
- else if(g.direction==UISwipeGestureRecognizerDirectionDown)dir=SP_DIR_DOWN;
- else if(g.direction==UISwipeGestureRecognizerDirectionRight)dir=SP_DIR_RIGHT;
- [self turn:dir];
+// Direction inputs apply on touch-down and never wait for a finger lift.
+- (void)turn:(int)dir {
+ if(_closing||_entryRunning||_paused||_game.phase==SP_PHASE_OVER)return;
+ spPacTurn(&_game,dir);[self.board setNeedsDisplay];
 }
-- (void)pauseAction {if(_game.phase==SP_PHASE_OVER)return;_paused=!_paused;[self persist];[self refresh];}
-- (void)restartAction {if(_closing)return;BOOL wasPaused=_paused;_paused=YES;[self refresh];
+- (void)dragOnBoard:(UIPanGestureRecognizer *)pan {
+ UIGestureRecognizerState st=pan.state;
+ if(st!=UIGestureRecognizerStateBegan&&st!=UIGestureRecognizerStateChanged&&st!=UIGestureRecognizerStateEnded)return;
+ CGPoint t=[pan translationInView:self.board];CGFloat ax=fabs(t.x),ay=fabs(t.y);
+ if(MAX(ax,ay)<9.0)return;
+ int dir=ax>ay?(t.x>0?SP_DIR_RIGHT:SP_DIR_LEFT):(t.y>0?SP_DIR_DOWN:SP_DIR_UP);
+ [pan setTranslation:CGPointZero inView:self.board];[self turn:dir];
+}
+- (void)pauseAction {
+ if(_closing||_game.phase==SP_PHASE_OVER)return;
+ _paused=!_paused;_accumulator=0.0;_lastTick=CACurrentMediaTime();self.link.paused=_paused;
+ [self persist];[self refresh];
+}
+- (void)restartAction {
+ if(_closing)return;
+ BOOL wasPaused=_paused;_paused=YES;_accumulator=0.0;self.link.paused=YES;[self refresh];
  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Новая игра?" message:@"Текущая партия будет сброшена." preferredStyle:UIAlertControllerStyleAlert];__weak typeof(self) w=self;
- [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x){SPGameController *s=w;if(s){s->_paused=wasPaused;[s refresh];}}]];
- [a addAction:[UIAlertAction actionWithTitle:@"Начать" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){SPGameController *s=w;if(s){[s persist];gameNew(&s->_game,arc4random());s->_paused=NO;[s persist];[s refresh];}}]];[self presentViewController:a animated:YES completion:nil];}
-- (void)tick {[self updateIntroColors];double now=NSDate.timeIntervalSinceReferenceDate,dt=fmin(.1,fmax(0,now-_lastTick));_lastTick=now;if(_paused||_entryRunning)return;
- BOOL wasOver=_game.phase==SP_PHASE_OVER;
- updateGame(&_game,dt);
- unsigned events=_game.events;_game.events=0;
+ [a addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:^(UIAlertAction *x){SPGameController *s=w;if(s){s->_paused=wasPaused;s->_accumulator=0.0;s->_lastTick=CACurrentMediaTime();s.link.paused=wasPaused;[s refresh];}}]];
+ [a addAction:[UIAlertAction actionWithTitle:@"Начать" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x){SPGameController *s=w;if(s){[s persist];gameNew(&s->_game,arc4random());s->_paused=NO;s->_accumulator=0.0;s->_lastTick=CACurrentMediaTime();s.link.paused=NO;[s persist];[s refresh];}}]];
+ [self presentViewController:a animated:YES completion:nil];
+}
+- (void)tick:(CADisplayLink *)link {
+ [self updateIntroColors];
+ (void)link;
+ double now=CACurrentMediaTime();double frame=now-_lastTick;_lastTick=now;
+ if(_paused||_entryRunning){_accumulator=0.0;return;}
+ if(!(frame>0.0))return;if(frame>0.1)frame=0.1;
+ // Fixed 120 Hz simulation steps keep speed identical on 60 and 120 Hz screens.
+ _accumulator+=frame;const double step=1.0/120.0;int guard=0;unsigned events=0;BOOL wasOver=_game.phase==SP_PHASE_OVER;
+ while(_accumulator>=step&&guard++<12){updateGame(&_game,step);events|=_game.events;_game.events=0;_accumulator-=step;}
+ if(guard>=12)_accumulator=0.0;
  if(events){
   if(events&SP_EV_DEATH)[self.audio play:SPFX_DEATH];
   else if(events&SP_EV_GHOST)[self.audio play:SPFX_GHOST];
@@ -395,30 +578,34 @@ static void SPDrawGhost(CGContextRef c,const SPGhost *gh,CGFloat cx,CGFloat cy,C
  [self refresh];
 }
 - (void)refresh {
- self.stats.best=MAX(_best,_game.score);[self.stats setNeedsDisplay];
- if(_game.phase==SP_PHASE_OVER)self.status.text=@"Игра окончена · RESET — заново";
- else if(_paused)self.status.text=@"Пауза · нажми PLAY";
- else if(_game.phase==SP_PHASE_READY)self.status.text=@"Приготовься!";
- else if(_game.phase==SP_PHASE_DYING)self.status.text=@"Ой!";
- else if(_game.phase==SP_PHASE_LEVEL)self.status.text=@"Уровень пройден!";
- else self.status.text=@"Стрелки или свайпы — движение";
- self.status.adjustsFontSizeToFitWidth=YES;self.status.minimumScaleFactor=.9;
+ [self.stats updateBest:MAX(_best,_game.score)];
+ NSString *status;
+ if(_game.phase==SP_PHASE_OVER)status=@"Игра окончена · RESET — заново";
+ else if(_paused)status=@"Пауза · нажми PLAY";
+ else if(_game.phase==SP_PHASE_READY)status=@"Приготовься!";
+ else if(_game.phase==SP_PHASE_DYING)status=@"Ой!";
+ else if(_game.phase==SP_PHASE_LEVEL)status=@"Уровень пройден!";
+ else status=@"Крестовина, свайп по полю или стрелки";
+ if(![self.status.text isEqualToString:status])self.status.text=status;
  self.board.alpha=_paused?.20:1;
  SPControl *pause=(SPControl *)self.pauseButton;NSString *caption=_paused?@"PLAY":@"PAUSE";
  if(![pause.caption isEqualToString:caption]){pause.caption=caption;pause.accessibilityLabel=_paused?@"Продолжить игру":@"Пауза";[pause setNeedsDisplay];}
  [self.board setNeedsDisplay];
 }
 - (void)persist {NSUserDefaults *d=NSUserDefaults.standardUserDefaults;_best=MAX(_best,_game.score);[d setInteger:_best forKey:@"SelectPacman.best.v1"];[d setObject:[NSData dataWithBytes:&_game length:sizeof _game] forKey:@"SelectPacman.state.v1"];}
-- (void)background:(NSNotification *)n{[self finishEntry];_paused=YES;[self persist];[self refresh];}
+- (void)background:(NSNotification *)n {
+ [self finishEntry];_paused=YES;_accumulator=0.0;[self persist];[self refresh];
+ self.link.paused=YES;
+}
 - (void)closeGame {
- if(_closing)return;_closing=YES;[self finishEntry];[self persist];[self.timer invalidate];self.timer=nil;[NSNotificationCenter.defaultCenter removeObserver:self];self.view.userInteractionEnabled=NO;
+ if(_closing)return;_closing=YES;[self finishEntry];[self persist];[self.link invalidate];self.link=nil;[NSNotificationCenter.defaultCenter removeObserver:self];self.view.userInteractionEnabled=NO;
  UIWindow *closingWindow=gameWindow;BOOL reduce=UIAccessibilityIsReduceMotionEnabled();
  [UIView animateWithDuration:reduce?.12:.20 animations:^{self.surface.alpha=0;if(!reduce)self.surface.transform=CGAffineTransformMakeTranslation(0,24);} completion:^(BOOL finished){
   closingWindow.hidden=YES;closingWindow.rootViewController=nil;if(gameWindow==closingWindow)gameWindow=nil;[previousWindow makeKeyWindow];lastClose=NSDate.timeIntervalSinceReferenceDate;
  }];
 }
 - (UIStatusBarStyle)preferredStatusBarStyle {return UIStatusBarStyleLightContent;}
-- (void)dealloc {[self.timer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];}
+- (void)dealloc {[self.link invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];}
 @end
 
 static BOOL UsableRect(CGRect rect) {

@@ -16,7 +16,7 @@ for variant, (arch, dependency) in configs.items():
     assert dependency in props['Depends'], variant
     assert props['Package'] == 'local.selectpacman', variant
     assert props['Name'] == 'SelectPacman', variant
-    assert props['Version'] == '1.0.0', variant
+    assert props['Version'] == '1.1.0', variant
     assert 'mobilesubstrate' in props['Depends'], variant
 assert (root / 'control').read_text(encoding='utf-8') == (root / 'packaging' / 'rootless.control').read_text(encoding='utf-8')
 
@@ -38,7 +38,7 @@ assert 'TARGET = iphone:clang:latest:14.0' in makefile
 assert 'TARGET = iphone:clang:latest:15.0' in makefile
 assert 'TWEAK_NAME = SelectPacman' in makefile
 assert 'SelectPacman_FILES = Tweak.xm' in makefile
-assert 'SelectPacman_FRAMEWORKS = UIKit Foundation WebKit AudioToolbox' in makefile
+assert 'SelectPacman_FRAMEWORKS = UIKit Foundation WebKit AudioToolbox QuartzCore' in makefile
 
 workflow = (root / '.github' / 'workflows' / 'build.yml').read_text(encoding='utf-8')
 for needle in ['SelectPacman_${VERSION}_${VARIANT}.deb', 'SelectPacman-', 'RELEASE-NOTES-RU.md', 'tests/validate_package.py', 'tests/test_glyphs.js', 'scripts/build.sh']:
