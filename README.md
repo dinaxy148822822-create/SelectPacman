@@ -49,15 +49,15 @@
 | `rootful` | `SelectPacman_1.0.0_rootful.deb` | 14.0+ | arm64, arm64e |
 | `rootful-legacy` | `SelectPacman_1.0.0_rootful-legacy.deb` | 12.0–13.x | arm64 |
 
-Пакет добавлен в Sileo-источник **sayadev** (репозиторий [SelectBlocks](https://github.com/dinaxy148822822-create/SelectBlocks)) рядом с SelectBlocks:
+Пакет добавлен в Sileo-источник **sayadev** (репозиторий [SelectBlocks](https://github.com/dinaxy148822822-create/SelectBlocks)) рядом с SelectBlocks. Канонические адреса — GitHub Pages (без зависимости от `raw.githubusercontent.com`):
 
 | Канал | Адрес источника |
 |---|---|
-| Rootless | `https://raw.githubusercontent.com/dinaxy148822822-create/selectblocks/apt/` |
-| Rootful | `https://raw.githubusercontent.com/dinaxy148822822-create/selectblocks/apt/rootful/` |
-| Legacy (rootful arm64) | `https://raw.githubusercontent.com/dinaxy148822822-create/selectblocks/apt/legacy/` |
+| Rootless | `https://dinaxy148822822-create.github.io/SelectBlocks/` |
+| Rootful | `https://dinaxy148822822-create.github.io/SelectBlocks/rootful/` |
+| Legacy (rootful arm64) | `https://dinaxy148822822-create.github.io/SelectBlocks/legacy/` |
 
-Также доступна [страница источника с кнопками Sileo/Zebra](https://dinaxy148822822-create.github.io/SelectBlocks/). Rootless-пакет ставится в `/var/jb`, rootful — в `/Library/MobileSubstrate/DynamicLibraries`. Требуется MobileSubstrate (или совместимый загрузчик твиков). Целевые версии — iOS 12–16, как у SelectBlocks; на реальном устройстве твик пока не запускался.
+Запасное зеркало в ветке `apt`: `https://raw.githubusercontent.com/dinaxy148822822-create/selectblocks/apt/` (и с `rootful/` или `legacy/` на конце). Также доступна [страница источника с кнопками Sileo/Zebra](https://dinaxy148822822-create.github.io/SelectBlocks/). Rootless-пакет ставится в `/var/jb`, rootful — в `/Library/MobileSubstrate/DynamicLibraries`. Требуется MobileSubstrate (или совместимый загрузчик твиков). Целевые версии — iOS 12–16, как у SelectBlocks; на реальном устройстве твик пока не запускался.
 
 ## Сборка
 
