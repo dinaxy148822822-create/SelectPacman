@@ -41,7 +41,7 @@
 
 ## Совместимость и установка
 
-Готовые `.deb` собирает GitHub Actions (workflow «Build DEB») и прикладывает к релизу `v1.0.0`:
+Готовые `.deb` собраны GitHub Actions (workflow «Build DEB» на `macos-26`, сборка от 26 декабря 2026) и приложены к релизу [v1.0.0](https://github.com/dinaxy148822822-create/SelectPacman/releases/tag/v1.0.0):
 
 | Вариант | Пакет | iOS | Архитектуры |
 |---|---|---|---|
@@ -49,9 +49,15 @@
 | `rootful` | `SelectPacman_1.0.0_rootful.deb` | 14.0+ | arm64, arm64e |
 | `rootful-legacy` | `SelectPacman_1.0.0_rootful-legacy.deb` | 12.0–13.x | arm64 |
 
-Установка — через Filza / Sileo / `dpkg -i` в зависимости от типа джейлбрейка (rootless-пакет ставится в `/var/jb`). Требуется MobileSubstrate (или совместимый загрузчик твиков). Целевые версии — iOS 12–16, как у SelectBlocks; на более новых iOS твик не проверялся.
+Пакет добавлен в Sileo-источник **sayadev** (репозиторий [SelectBlocks](https://github.com/dinaxy148822822-create/SelectBlocks)) рядом с SelectBlocks:
 
-Важно: на момент публикации исходников `.deb` ещё не собирались и не проверялись на реальном устройстве (см. «Что проверено»). Если сборка в Actions упадёт, пришли лог — поправим.
+| Канал | Адрес источника |
+|---|---|
+| Rootless | `https://raw.githubusercontent.com/dinaxy148822822-create/selectblocks/apt/` |
+| Rootful | `https://raw.githubusercontent.com/dinaxy148822822-create/selectblocks/apt/rootful/` |
+| Legacy (rootful arm64) | `https://raw.githubusercontent.com/dinaxy148822822-create/selectblocks/apt/legacy/` |
+
+Также доступна [страница источника с кнопками Sileo/Zebra](https://dinaxy148822822-create.github.io/SelectBlocks/). Rootless-пакет ставится в `/var/jb`, rootful — в `/Library/MobileSubstrate/DynamicLibraries`. Требуется MobileSubstrate (или совместимый загрузчик твиков). Целевые версии — iOS 12–16, как у SelectBlocks; на реальном устройстве твик пока не запускался.
 
 ## Сборка
 
@@ -111,9 +117,10 @@ tests/                    переносимые и CI-тесты
 
 В окружении, где готовился код, не было готовой сборки Theos с `ldid`/`dpkg`, поэтому полный цикл `make package` локально не запускался. Однако:
 
-- **Проверено локально:** переносимая логика (`test_game.c`), синтез звука (`test_sound.c`), палитра (`test_intro_colors.c`), JS-выбор слов (`test_selection.js`), пиксельные глифы (`test_glyphs.js`), проверки исходников и метаданных (`test_intro_source.py`, `test_variants.py`). Все эти тесты проходят.
-- **Проверено локально на уровне компилятора:** `Tweak.xm` прогнан через `logos.pl` (Theos, генератор MobileSubstrate), а полученный Objective-C++ код проверен `clang -fsyntax-only` по настоящему `iPhoneOS16.5.sdk` для `arm64` и `arm64e` с минимальными версиями iOS 12.0, 14.0 и 15.0, с `-Wall -Wextra -Wunguarded-availability` — без единой ошибки и предупреждения. Примерно та же версия clang используется в CI.
-- **Не проверено:** линковка и упаковка `.deb` (это сделает workflow в Actions), а также поведение на реальном устройстве — оверлей и хуки в конкретных приложениях, ощущения от управления и баланса, воспроизведение звука через `SystemSoundID` на iOS 12–16. Первая сборка в GitHub Actions — ближайшая проверка линковки и упаковки.
+- **Проверено локально:** переносимая логика (`test_game.c`), синтез звука (`test_sound.c`), палитра (`test_intro_colors.c`), JS-выбор слов (`test_selection.js`), пиксельные глифы (`test_glyphs.js`), проверки исходников и метаданных (`test_intro_source.py`, `test_variants.py`). Все эти тесты проходят и в CI.
+- **Проверено локально на уровне компилятора:** `Tweak.xm` прогнан через `logos.pl` (Theos, генератор MobileSubstrate), а полученный Objective-C++ код проверен `clang -fsyntax-only` по настоящему `iPhoneOS16.5.sdk` для `arm64` и `arm64e` с минимальными версиями iOS 12.0, 14.0 и 15.0, с `-Wall -Wextra -Wunguarded-availability` — без единой ошибки и предупреждения.
+- **Проверено в CI:** workflow «Build DEB» успешно собрал все три `.deb` на `macos-26` с Xcode-тулчейном (современный arm64e ABI), проверил архитектуры через `lipo`, версию, путь установки и `SelectPacman.plist` (Theos сохраняет его в бинарном формате). Пакеты опубликованы в релизе `v1.0.0`, включены в Sileo-источник sayadev; опубликованные индексы и байты `.deb` сверены с SHA-256 по HTTP.
+- **Не проверено:** поведение на реальном устройстве — оверлей и хуки в конкретных приложениях, ощущения от управления и баланса, воспроизведение звука через `SystemSoundID` на iOS 12–16, а также совместимость с конкретными джейлбрейками и версиями инжектора.
 
 Известные ограничения, унаследованные от подхода SelectBlocks: игра запускается только из полей `UITextView`, `UITextField` и `WKWebView` (не из произвольных экранов), не запускается в SpringBoard и «Настройках», не работает в защищённых полях ввода, не открывается повторно раньше чем через 2 секунды после закрытия. Это не полноценная эмуляция аркадного автомата, а компактная оригинальная вариация жанра.
 
